@@ -227,7 +227,7 @@
           setStatus(host ? (L.quick ? t('searching') : t('waiting')) : t('connecting'), false);
           if (host && L.pub) publish();
           if (!host) L.joinTimer = setTimeout(checkJoin, 1600);
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           var rj = { code: code, host: host, pub: L.pub, quick: L.quick };
           if (!L.inGame && (L.retry | 0) < 4) { var n = (L.retry | 0) + 1; leaveRoom(true); L.retry = n; setMsg(t('connecting')); setTimeout(function () { if (!L.ch) { var k = L.retry; joinChannel(rj.code, rj.host, rj); L.retry = k; } }, 1200); }
           else { leaveRoom(); setMsg(t('submitFail')); }
@@ -367,6 +367,13 @@
     var s = savedRoom(); if (!s) return;
     if (!L.ch || (L.ch.state && L.ch.state !== 'joined')) { var on = $('#screen-online'); if (on && !on.hidden && L.ch) { leaveRoom(true); } resume(); }
   });
+  function watch() {
+    if (L.inGame || !L.ch || L.over) return;
+    if (L.ch.state && L.ch.state !== 'joined' && L.ch.state !== 'joining') { var s = savedRoom(); if (s) { leaveRoom(true); L.retry = 0; joinChannel(s.code, !!s.host, { pub: !!s.pub }); } }
+  }
+  setInterval(watch, 3000);
+  window.addEventListener('pageshow', function () { watch(); });
+  window.addEventListener('focus', function () { watch(); });
   function handleUrl() {
     var m = /[?&]room=([A-Za-z0-9]{5})/.exec(location.search);
     if (!m) { resume(); return; }
@@ -378,7 +385,7 @@
   }
 
   window.Online = {
-    ver: 'd-chat',
+    ver: 'e-keep',
     configured: configured, submitScore: submitScore, renderBoard: renderBoard, openLobby: openLobby,
     refresh: function () { if (L.ch) updateLobbyUI(); }
   };
