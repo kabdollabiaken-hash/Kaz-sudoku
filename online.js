@@ -179,9 +179,10 @@
   var RK = 'sdk_room';
   function saveRoom() { try { localStorage.setItem(RK, JSON.stringify({ code: L.code, host: L.host, pub: L.pub, diff: L.diff, t: Date.now() })); } catch (e) {} }
   function clearRoom() { try { localStorage.removeItem(RK); } catch (e) {} }
-  function savedRoom() { try { var r = JSON.parse(localStorage.getItem(RK) || 'null'); return r && r.code && Date.now() - r.t < 20 * 60000 ? r : null; } catch (e) { return null; } }
+  function awayRoom() { try { var r = JSON.parse(localStorage.getItem(RK) || 'null'); if (r) { r.away = true; localStorage.setItem(RK, JSON.stringify(r)); } } catch (e) {} }
+  function savedRoom() { try { var r = JSON.parse(localStorage.getItem(RK) || 'null'); return r && r.code && Date.now() - r.t < 60 * 60000 ? r : null; } catch (e) { return null; } }
   function leaveRoom(keep) {
-    if (keep !== true) clearRoom();
+    if (keep !== true) { clearRoom(); L.want = false; }
     clearInterval(L.cd); L.cd = null; clearTimeout(L.joinTimer);
     unpublish(); L.quick = false;
     var ch = L.ch; L.ch = null; L.inGame = false; L.myDone = false; L.metas = [];
@@ -221,7 +222,7 @@
         if (status === 'SUBSCRIBED') {
           ch.track({ id: L.id, host: host, name: myName(), diff: L.diff });
           if (host && window.Track) Track.log('battle_create', { mode: 'battle', diff: L.diff });
-          L.retry = 0; saveRoom(); setMsg(''); showPanel('lobby');
+          L.retry = 0; L.want = true; saveRoom(); setMsg(''); showPanel('lobby');
           $('#on-roomcode').textContent = code;
           $('#on-roomdiff').textContent = t('chooseDiff') + ': ' + t(L.diff);
           setStatus(host ? (L.quick ? t('searching') : t('waiting')) : t('connecting'), false);
@@ -340,7 +341,7 @@
       });
       $('#on-code').addEventListener('input', function (e) { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
       $('#on-start').addEventListener('click', hostStart);
-      $('#on-back').addEventListener('click', function () { leaveRoom(); closeLobby(); A.show('home'); });
+      $('#on-back').addEventListener('click', function () { var keepIt = !!(L.ch && L.host && !L.inGame); leaveRoom(keepIt); if (keepIt) { L.want = false; awayRoom(); } closeLobby(); A.show('home'); });
       $('#on-share').addEventListener('click', function () {
         var link = location.origin + location.pathname + '?room=' + L.code, text = t('shareText').replace('{code}', L.code);
         if (navigator.share) navigator.share({ title: t('title'), text: text, url: link }).catch(function () {});
@@ -355,20 +356,40 @@
       });
     }
     if (!L.ch) { setMsg(''); showPanel('menu'); }
+    if (!L.bound2) {
+      L.bound2 = true;
+      $('#on-my-go').addEventListener('click', function () { var s = savedRoom(); if (s) joinChannel(s.code, true, { pub: !!s.pub }); });
+      $('#on-my-x').addEventListener('click', function () { clearRoom(); renderMy(); });
+      $('#on-dissolve').addEventListener('click', function () { leaveRoom(); renderMy(); });
+    }
+    $('#on-dissolve').textContent = mt('x'); renderMy();
     if (configured()) { ensureLobby().then(renderRooms); renderRooms(); }
   }
 
+  var MT = {
+    zh: { my: '我的房间', go: '进入房间', x: '解散房间' }, en: { my: 'My room', go: 'Enter room', x: 'Dissolve room' },
+    ru: { my: 'Моя комната', go: 'Войти', x: 'Закрыть комнату' }, kk: { my: 'Менің бөлмем', go: 'Кіру', x: 'Бөлмені жабу' }
+  };
+  function mt(k) { var l = document.documentElement.lang; return (MT[l] || MT.en)[k]; }
+  function renderMy() {
+    var box = $('#on-my'); if (!box) return;
+    var s = savedRoom();
+    if (!s || !s.host || L.ch) { box.hidden = true; return; }
+    box.hidden = false; $('#on-my-t').textContent = mt('my') + ' · ' + t(s.diff || 'medium');
+    $('#on-my-code').textContent = s.code; $('#on-my-go').textContent = mt('go'); $('#on-my-x').textContent = mt('x');
+    $('#on-dissolve').textContent = mt('x');
+  }
   function resume() {
-    var s = savedRoom(); if (!s || L.ch || L.inGame) return false;
+    var s = savedRoom(); if (!s || s.away || L.ch || L.inGame) return false;
     A.show('online'); openLobby(); joinChannel(s.code, !!s.host, { pub: !!s.pub }); return true;
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible' || L.inGame) return;
+    if (document.visibilityState !== 'visible' || L.inGame || !L.want) return;
     var s = savedRoom(); if (!s) return;
     if (!L.ch || (L.ch.state && L.ch.state !== 'joined')) { var on = $('#screen-online'); if (on && !on.hidden && L.ch) { leaveRoom(true); } resume(); }
   });
   function watch() {
-    if (L.inGame || !L.ch || L.over) return;
+    if (L.inGame || !L.ch || L.over || !L.want) return;
     if (L.ch.state && L.ch.state !== 'joined' && L.ch.state !== 'joining') { var s = savedRoom(); if (s) { leaveRoom(true); L.retry = 0; joinChannel(s.code, !!s.host, { pub: !!s.pub }); } }
   }
   setInterval(watch, 3000);
@@ -385,7 +406,7 @@
   }
 
   window.Online = {
-    ver: 'e-keep',
+    ver: 'f-room',
     configured: configured, submitScore: submitScore, renderBoard: renderBoard, openLobby: openLobby,
     refresh: function () { if (L.ch) updateLobbyUI(); }
   };
