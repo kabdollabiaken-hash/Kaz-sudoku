@@ -77,6 +77,8 @@
     $('#modal').classList.add('open');
   }
 
+  function ask(msg, yes) { showInfo({ title: msg, body: [], buttons: [{ label: t('cancel'), cls: 'ghost' }, { label: t('ok'), cls: 'primary', onClick: yes }] }); }
+
   /* ---------- theme ---------- */
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function applyTheme() {
@@ -194,7 +196,7 @@
     $('#g-pause').innerHTML = ico(G.paused ? 'i-play' : 'i-pause');
     $('#pause-overlay').hidden = !G.paused;
     setBattleBars(G.mode === 'battle' ? 100 : 0, G.mode === 'battle' ? 100 : 0);
-    renderItemBar();
+    renderItemBar(); renderChat();
     $$('.smoke-ov, .freeze-ov, .blast-ring').forEach(function (e) { e.remove(); });
     var bw0 = $('#board-wrap'); if (bw0) bw0.classList.remove('shield-on');
     show('game');
@@ -300,9 +302,41 @@
       pushHist([[i, G.cur[i], G.notes[i]]]); G.notes[i] ^= (1 << (v - 1));
     } else {
       if (G.cur[i] === v) return;
-      place(i, v, false);
+      place(i, v, false); flyIn = { i: i, v: v, ok: v === G.sol[i] };
     }
     afterMove();
+    if (flyIn) { var f = flyIn; flyIn = null; flyNum(f.i, f.v, f.ok); }
+  }
+  var flyIn = null, padFrom = null;
+  function flyNum(i, v, ok) {
+    if (settings.effects === false || !padFrom) return;
+    var cell = $('#board .cell[data-i="' + i + '"]'); if (!cell || !cell.animate) return;
+    var cr = cell.getBoundingClientRect(), pr = padFrom, cs = getComputedStyle(cell), fs = parseFloat(cs.fontSize) || 28;
+    var x0 = pr.left + pr.width / 2, y0 = pr.top + pr.height / 2, x1 = cr.left + cr.width / 2, y1 = cr.top + cr.height / 2;
+    var col = ok ? '#4f6ef0' : '#ef4444', dur = 340, arc = -Math.min(90, Math.abs(y1 - y0) * .35 + 30);
+    var held = cell.firstElementChild || cell; cell.classList.add('fly-hide');
+    for (var k = 0; k < 4; k++) {
+      (function (k) {
+        var d = document.createElement('div'); d.textContent = v;
+        d.style.cssText = 'position:fixed;left:' + (x0 - fs / 2) + 'px;top:' + (y0 - fs / 2) + 'px;width:' + fs + 'px;height:' + fs + 'px;line-height:' + fs + 'px;text-align:center;font-weight:800;font-size:' + fs + 'px;color:' + col + ';z-index:' + (998 - k) + ';pointer-events:none;will-change:transform,opacity;' + (k ? '' : 'text-shadow:0 0 12px ' + col + ',0 6px 10px rgba(0,0,0,.3)');
+        document.body.appendChild(d);
+        var dx = x1 - x0, dy = y1 - y0, s0 = .8;
+        var a = d.animate([
+          { transform: 'translate(0,0) scale(' + s0 + ') rotate(-200deg)', opacity: k ? .5 - k * .1 : 1 },
+          { transform: 'translate(' + dx * .5 + 'px,' + (dy * .5 + arc) + 'px) scale(1.5) rotate(-80deg)', opacity: k ? .45 - k * .1 : 1, offset: .55 },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1) rotate(0deg)', opacity: k ? 0 : 1 }
+        ], { duration: dur, delay: k * 30, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' });
+        a.onfinish = function () {
+          d.remove();
+          if (k === 0) {
+            cell.classList.remove('fly-hide');
+            cell.animate([{ transform: 'scale(1.18)', boxShadow: '0 0 0 0 ' + col }, { transform: 'scale(1)', boxShadow: '0 0 0 12px transparent' }], { duration: 360, easing: 'ease-out' });
+            if (ok) { var ring = document.createElement('div'); ring.style.cssText = 'position:fixed;left:' + (x1 - 4) + 'px;top:' + (y1 - 4) + 'px;width:8px;height:8px;border-radius:50%;border:3px solid ' + col + ';z-index:997;pointer-events:none'; document.body.appendChild(ring); var ra = ring.animate([{ transform: 'scale(1)', opacity: .9 }, { transform: 'scale(' + (cr.width / 8 * 1.1) + ')', opacity: 0 }], { duration: 420, easing: 'ease-out' }); ra.onfinish = function () { ring.remove(); }; }
+          }
+        };
+      })(k);
+    }
+    setTimeout(function () { cell.classList.remove('fly-hide'); }, dur + 160);
   }
   function undo() {
     if (!G || G.finished || G.paused || !G.hist.length) return;
@@ -327,7 +361,10 @@
   }
   function restart() {
     if (!G || G.mode === 'battle') return;
-    if (!confirm(t('confirmRestart'))) return;
+    ask(t('confirmRestart'), doRestart);
+  }
+  function doRestart() {
+    if (!G) return;
     G.cur = G.puz.slice(); G.notes = new Array(G.n * G.n).fill(0); G.hist = [];
     G.mist = 0; G.hints = 0; G.ms = 0; G.last = Date.now();
     G.finished = false; G.paused = false; G.notesMode = false; G.sel = firstEmpty(G);
@@ -794,7 +831,7 @@
     });
     $('#pad').addEventListener('click', function (e) {
       var b2 = e.target.closest ? e.target.closest('.pad-btn') : null;
-      if (b2 && !b2.disabled) input(+b2.getAttribute('data-n'));
+      if (b2 && !b2.disabled) { padFrom = b2.getBoundingClientRect(); input(+b2.getAttribute('data-n')); }
     });
   }
 
@@ -841,6 +878,44 @@
     if (opp !== null) { $('#bb-opp').style.width = opp + '%'; $('#bb-opp').style.background = hpColor(opp); $('#bb-opp-pct').textContent = '❤️' + opp; }
   }
 
+
+  /* ---------- quick chat (preset phrases only) ---------- */
+  var CHAT = [
+    ['gl', '👍', { zh: '加油！', en: 'Good luck!', ru: 'Удачи!', kk: 'Сәттілік!' }],
+    ['gg', '👏', { zh: '好棋！', en: 'Nice move!', ru: 'Отлично!', kk: 'Жарайсың!' }],
+    ['slow', '🐢', { zh: '手慢了~', en: 'Too slow~', ru: 'Медленно~', kk: 'Баяу~' }],
+    ['hurry', '⏰', { zh: '快点呀', en: 'Hurry up', ru: 'Быстрее', kk: 'Тезірек' }],
+    ['wow', '😲', { zh: '哇！', en: 'Wow!', ru: 'Ого!', kk: 'Уау!' }],
+    ['haha', '😂', { zh: '哈哈', en: 'Haha', ru: 'Ха-ха', kk: 'Ха-ха' }],
+    ['cry', '😭', { zh: '呜呜', en: 'Oh no', ru: 'Ой-ой', kk: 'Ой-ой' }],
+    ['fire', '🔥', { zh: '燃起来了', en: "I'm on fire", ru: 'Я в ударе', kk: 'Жалын!' }],
+    ['again', '🔁', { zh: '再来一局', en: 'Rematch?', ru: 'Ещё раз?', kk: 'Тағы бір рет?' }],
+    ['thx', '🙏', { zh: '谢谢', en: 'Thanks', ru: 'Спасибо', kk: 'Рахмет' }]
+  ];
+  var chatLast = 0, chatTm = { you: 0, opp: 0 };
+  function chatDef(k) { for (var i = 0; i < CHAT.length; i++) if (CHAT[i][0] === k) return CHAT[i]; return null; }
+  function chatText(d) { var l = document.documentElement.lang; return d[1] + ' ' + (d[2][l] || d[2].en); }
+  function chatShow(who, k) {
+    var d = chatDef(k); if (!d) return; var b = $('#cb-' + who); if (!b) return;
+    b.textContent = chatText(d); b.hidden = false; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    clearTimeout(chatTm[who]); chatTm[who] = setTimeout(function () { b.hidden = true; }, 2600);
+    if (who === 'opp') { sfx('ok'); vib(20); }
+  }
+  function chatSend(k) {
+    if (!G || G.mode !== 'battle' || !chatDef(k)) return;
+    var now = Date.now(); if (now - chatLast < 1500) return; chatLast = now;
+    chatShow('you', k); if (G.battle && G.battle.onChat) G.battle.onChat(k);
+    $('#chat-panel').hidden = true;
+  }
+  function receiveChat(k) { if (G && G.mode === 'battle') chatShow('opp', k); }
+  function renderChat() {
+    var btn = $('#chat-btn'), pan = $('#chat-panel'); if (!btn) return;
+    btn.hidden = !(G && G.mode === 'battle'); pan.hidden = true;
+    if (pan.getAttribute('data-l') === document.documentElement.lang && pan.children.length) return;
+    pan.setAttribute('data-l', document.documentElement.lang); pan.innerHTML = '';
+    CHAT.forEach(function (d) { var x = el('button', 'chat-opt', chatText(d)); x.type = 'button'; x.onclick = function () { chatSend(d[0]); }; pan.appendChild(x); });
+  }
+
   /* ---------- settings ---------- */
   function renderSettings() {
     $$('#set-theme button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-th') === settings.theme); });
@@ -871,10 +946,11 @@
   function bind() {
     $$('.btn.diff').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (LS.get('sdk_save', null) && !confirm(t('confirmNew'))) return;
-        newGame(b.getAttribute('data-diff'));
+        var d = b.getAttribute('data-diff');
+        if (LS.get('sdk_save', null)) ask(t('confirmNew'), function () { newGame(d); }); else newGame(d);
       });
     });
+    $('#chat-btn').addEventListener('click', function () { var p = $('#chat-panel'); p.hidden = !p.hidden; });
     $('#btn-continue').addEventListener('click', loadSave);
     $('#btn-daily').addEventListener('click', function () {
       var today = C.dailySeed();
@@ -887,7 +963,7 @@
         });
         return;
       }
-      if (sv && !confirm(t('confirmNew'))) return;
+      if (sv) { ask(t('confirmNew'), function () { startDaily(false); }); return; }
       startDaily(false);
     });
     $('#btn-online').addEventListener('click', function () { show('online'); if (window.Online) window.Online.openLobby(); });
@@ -926,7 +1002,7 @@
     $('#g-back').addEventListener('click', function () {
       if (!G) { show('home'); return; }
       if (G.mode === 'battle' && !G.finished) {
-        if (confirm(t('confirmNew'))) { if (G.battle && G.battle.onLeave) G.battle.onLeave(); }
+        ask(t('confirmNew'), function () { if (G.battle && G.battle.onLeave) G.battle.onLeave(); });
         return;
       }
       if (G.mode === 'battle') { if (G.battle && G.battle.onLeave) G.battle.onLeave(); return; }
@@ -966,7 +1042,7 @@
     t: t, show: show, toast: toast, showInfo: showInfo, closeModal: closeModal, fmt: fmt, el: el,
     startBattleGame: startBattleGame, awardBattle: awardBattle,
     setOppHp: function (h) { if (G && G.mode === 'battle') { G.oppHp = h | 0; setBattleBars(null, G.oppHp); } },
-    receiveHit: receiveHit, receiveFreeze: receiveFreeze, receiveBomb: receiveBomb, receiveSmoke: receiveSmoke,
+    receiveChat: receiveChat, receiveHit: receiveHit, receiveFreeze: receiveFreeze, receiveBomb: receiveBomb, receiveSmoke: receiveSmoke,
     winByKo: function () { if (G && G.mode === 'battle' && !G.finished) finish(); },
     freeze: function () { if (G) { tick(); G.finished = true; renderAll(); } },
     getSettings: function () { return settings; },
