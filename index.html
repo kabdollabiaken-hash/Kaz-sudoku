@@ -101,10 +101,11 @@
       </div>
     </header>
     <div id="battle-bar" hidden>
-      <div class="bb-row"><span data-i18n="you">You</span><div class="bar"><i id="bb-you"></i></div><b id="bb-you-pct">0%</b></div>
-      <div class="bb-row"><span data-i18n="opponent">Opponent</span><div class="bar opp"><i id="bb-opp"></i></div><b id="bb-opp-pct">0%</b></div>
+      <div class="bb-row"><div class="chat-bub me" id="cb-you" hidden></div><span data-i18n="you">You</span><div class="bar"><i id="bb-you"></i></div><b id="bb-you-pct">0%</b></div>
+      <div class="bb-row"><div class="chat-bub opp" id="cb-opp" hidden></div><span data-i18n="opponent">Opponent</span><div class="bar opp"><i id="bb-opp"></i></div><b id="bb-opp-pct">0%</b></div>
     </div>
-    <div class="g-stats"><span><span data-i18n="mistakes">Mistakes</span>: <b id="g-mist">0</b></span><span id="g-hintct"></span></div>
+    <div class="g-stats"><span><span data-i18n="mistakes">Mistakes</span>: <b id="g-mist">0</b></span><span id="g-hintct"></span><button id="chat-btn" class="chat-btn" type="button" hidden>💬</button></div>
+    <div id="chat-panel" class="chat-panel" hidden></div>
     <div id="board-wrap">
       <div id="board"></div>
       <div id="pause-overlay" hidden>
@@ -244,6 +245,7 @@
       <div class="id-row"><span class="muted" data-i18n="playerId">Player ID</span><span id="set-pid" class="pid"></span><button id="set-copy" class="btn ghost small" type="button" data-i18n="copy">Copy</button></div>
       <div class="set-sub" data-i18n="nickname">Nickname (optional)</div>
       <input id="set-name" class="input" maxlength="20" autocomplete="off">
+      <div id="set-ver" class="muted" style="font-size:11px;margin-top:14px;text-align:center"></div>
     </div>
   </div>
 </div>
