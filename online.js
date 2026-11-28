@@ -176,7 +176,12 @@
     return out;
   }
 
-  function leaveRoom() {
+  var RK = 'sdk_room';
+  function saveRoom() { try { localStorage.setItem(RK, JSON.stringify({ code: L.code, host: L.host, pub: L.pub, diff: L.diff, t: Date.now() })); } catch (e) {} }
+  function clearRoom() { try { localStorage.removeItem(RK); } catch (e) {} }
+  function savedRoom() { try { var r = JSON.parse(localStorage.getItem(RK) || 'null'); return r && r.code && Date.now() - r.t < 20 * 60000 ? r : null; } catch (e) { return null; } }
+  function leaveRoom(keep) {
+    if (keep !== true) clearRoom();
     clearInterval(L.cd); L.cd = null; clearTimeout(L.joinTimer);
     unpublish(); L.quick = false;
     var ch = L.ch; L.ch = null; L.inGame = false; L.myDone = false; L.metas = [];
@@ -208,6 +213,7 @@
       ch.on('broadcast', { event: 'freeze' }, function (m) { if (L.ch === ch && L.inGame && !L.over && m.payload) A.receiveFreeze(m.payload.sec | 0); });
       ch.on('broadcast', { event: 'bomb' }, function (m) { if (L.ch === ch && L.inGame && !L.over && m.payload) A.receiveBomb(m.payload.box | 0); });
       ch.on('broadcast', { event: 'smoke' }, function (m) { if (L.ch === ch && L.inGame && !L.over && m.payload) A.receiveSmoke(m.payload.box | 0); });
+      ch.on('broadcast', { event: 'chat' }, function (m) { if (L.ch === ch && L.inGame && !L.over && m.payload && typeof m.payload.k === 'string') A.receiveChat(m.payload.k.slice(0, 8)); });
       ch.on('broadcast', { event: 'ko' }, function (m) { if (L.ch === ch) onOppKo(); });
       ch.on('broadcast', { event: 'done' }, function (m) { if (L.ch === ch) onOppDone(m.payload || {}); });
       ch.subscribe(function (status) {
@@ -215,14 +221,16 @@
         if (status === 'SUBSCRIBED') {
           ch.track({ id: L.id, host: host, name: myName(), diff: L.diff });
           if (host && window.Track) Track.log('battle_create', { mode: 'battle', diff: L.diff });
-          setMsg(''); showPanel('lobby');
+          L.retry = 0; saveRoom(); setMsg(''); showPanel('lobby');
           $('#on-roomcode').textContent = code;
           $('#on-roomdiff').textContent = t('chooseDiff') + ': ' + t(L.diff);
           setStatus(host ? (L.quick ? t('searching') : t('waiting')) : t('connecting'), false);
           if (host && L.pub) publish();
           if (!host) L.joinTimer = setTimeout(checkJoin, 1600);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          leaveRoom(); setMsg(t('submitFail'));
+          var rj = { code: code, host: host, pub: L.pub, quick: L.quick };
+          if (!L.inGame && (L.retry | 0) < 4) { var n = (L.retry | 0) + 1; leaveRoom(true); L.retry = n; setMsg(t('connecting')); setTimeout(function () { if (!L.ch) { var k = L.retry; joinChannel(rj.code, rj.host, rj); L.retry = k; } }, 1200); }
+          else { leaveRoom(); setMsg(t('submitFail')); }
         }
       });
     }).catch(function () { leaveRoom(); setMsg(t('submitFail')); });
@@ -273,6 +281,7 @@
           onHit: function (dmg) { send('hit', { id: L.id, dmg: dmg }); },
           onBomb: function (box) { send('bomb', { id: L.id, box: box }); },
           onSmoke: function (box) { send('smoke', { id: L.id, box: box }); },
+          onChat: function (k) { send('chat', { id: L.id, k: k }); },
           onFreeze: function (sec) { send('freeze', { id: L.id, sec: sec }); },
           onHp: function (hp) { send('hp', { id: L.id, hp: hp }); },
           onKo: function (secs) { L.over = true; send('ko', { id: L.id }); showResult(false, secs); },
@@ -349,9 +358,18 @@
     if (configured()) { ensureLobby().then(renderRooms); renderRooms(); }
   }
 
+  function resume() {
+    var s = savedRoom(); if (!s || L.ch || L.inGame) return false;
+    A.show('online'); openLobby(); joinChannel(s.code, !!s.host, { pub: !!s.pub }); return true;
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || L.inGame) return;
+    var s = savedRoom(); if (!s) return;
+    if (!L.ch || (L.ch.state && L.ch.state !== 'joined')) { var on = $('#screen-online'); if (on && !on.hidden && L.ch) { leaveRoom(true); } resume(); }
+  });
   function handleUrl() {
     var m = /[?&]room=([A-Za-z0-9]{5})/.exec(location.search);
-    if (!m) return;
+    if (!m) { resume(); return; }
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
     var code = m[1].toUpperCase();
     A.show('online'); openLobby();
@@ -360,6 +378,7 @@
   }
 
   window.Online = {
+    ver: 'd-chat',
     configured: configured, submitScore: submitScore, renderBoard: renderBoard, openLobby: openLobby,
     refresh: function () { if (L.ch) updateLobbyUI(); }
   };
