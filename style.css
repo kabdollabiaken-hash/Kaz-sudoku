@@ -355,3 +355,11 @@ button.pill-gem { border: 0; font: inherit; font-size: 12px; font-weight: 700; c
 @keyframes chat-pop { from { transform: translateY(-50%) scale(.4); opacity: 0; } to { transform: translateY(-50%) scale(1); opacity: 1; } }
 
 .cell.fly-hide { color: transparent !important; } .cell.fly-hide * { color: transparent !important; }
+
+.fly-n { position: fixed; z-index: 998; pointer-events: none; display: flex; align-items: center; justify-content: center; font-weight: 900; will-change: transform, left, top; }
+.fly-cyber { color: #fff; text-shadow: 0 0 8px #38bdf8, 0 0 18px #3b82f6, 0 0 32px #1d4ed8; }
+.fly-meteor { color: #fef08a; text-shadow: 0 0 10px #f97316, 0 0 22px #ef4444, 0 0 38px #b91c1c; }
+.fly-arcane { color: #f3e8ff; text-shadow: 0 0 10px #c084fc, 0 0 22px #9333ea, 0 0 36px #6b21a8; }
+.fly-bad { color: #fecaca; text-shadow: 0 0 10px #ef4444, 0 0 22px #b91c1c; }
+.fly-row { padding: 10px 0 2px; } .fly-row > b { display: block; margin-bottom: 8px; font-size: 15px; }
+.fly-row .seg button { font-size: 12.5px; padding: 8px 2px; }
